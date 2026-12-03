@@ -14,7 +14,7 @@
     "dev": "vite --config apps/web/vite.config.ts",
     "build": "npm run typecheck && vite build --config apps/web/vite.config.ts",
     "preview": "vite preview --config apps/web/vite.config.ts",
-    "typecheck": "tsc -p apps/web && tsc -p services/chord-agent && tsc -p services/accounts",
+    "typecheck": "tsc -p apps/web && tsc -p services/chord-agent && tsc -p services/accounts && tsc -p packages/contracts",
     "test": "vitest run",
     "test:watch": "vitest",
     "ug:server": "node --import tsx services/chord-agent/src/server.ts",
@@ -22,7 +22,7 @@
     "dev:agent": "node --import tsx dev.ts",
     "api:server": "node --import tsx services/accounts/src/server.ts",
     "api:migrate": "node --import tsx services/accounts/src/migrate.ts",
-    "api:generate": "npm run generate -w services/accounts",
+    "api:generate": "npm run generate -w services/accounts --",
     "api:make-admin": "node --import tsx services/accounts/src/make-admin.ts"
   },
   "devDependencies": {

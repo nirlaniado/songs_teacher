@@ -5,8 +5,6 @@
   "type": "module",
   "description": "Chord agent: a local service that drives Chromium to read the user's own Ultimate Guitar charts.",
   "scripts": {
-    "server": "node --import tsx src/server.ts",
-    "install-browser": "node --import tsx src/install-browser.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

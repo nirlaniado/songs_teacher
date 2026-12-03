@@ -8,10 +8,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "server": "node --import tsx src/server.ts",
-    "migrate": "node --import tsx src/migrate.ts",
     "generate": "drizzle-kit generate",
-    "make-admin": "node --import tsx src/make-admin.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
