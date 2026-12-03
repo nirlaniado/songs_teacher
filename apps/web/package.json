@@ -1,0 +1,43 @@
+{
+  "name": "@songs-teacher/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "The presentation editor: a React app, served by Vite in development and nginx in production.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@songs-teacher/contracts": "0.0.1",
+    "cytoscape": "^3.34.0",
+    "cytoscape-fcose": "^2.2.0",
+    "demucs-web": "^1.0.2",
+    "fflate": "^0.8.3",
+    "idb-keyval": "^6.2.1",
+    "onnxruntime-web": "^1.27.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tonal": "^6.4.3",
+    "wavesurfer.js": "^7.12.11",
+    "zod": "^4.0.0",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@songs-teacher/accounts": "0.0.1",
+    "@tailwindcss/node": "4.3.3",
+    "@tailwindcss/oxide": "4.3.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/cytoscape": "^3.21.9",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^4.3.3",
+    "vite": "^6.4.3"
+  }
+}

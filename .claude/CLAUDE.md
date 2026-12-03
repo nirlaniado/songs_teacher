@@ -10,7 +10,7 @@ presentation" (intro at 0:00, verse 1 at 1:20, chorus at 2:22) runs itself while
 teacher talks over it.
 
 **It is becoming a small SaaS.** People sign in to use the editor, and an accounts backend
-(`server/api/`: Node, Fastify, MySQL) manages users. The current phase is **user management
+(`services/accounts/`: Node, Fastify, MySQL) manages users. The current phase is **user management
 only** — decks and audio still live on each person's own machine; storing them on the server,
 payments, and offering the chord agent on the hosted service are later decisions for the owner.
 
@@ -22,7 +22,7 @@ Secondary and older: a song-study mode for marking sections of a track and writi
 harmonic analysis, plus a knowledge graph linking songs by shared harmony. Still works,
 reachable from the start screen, no longer what the app is for.
 
-**The accounts backend** (`server/api/`) stores users and sessions only — no decks, songs or
+**The accounts backend** (`services/accounts/`) stores users and sessions only — no decks, songs or
 audio live on the server. No email, password reset or third-party sign-in yet. The app
 requires it: on load it asks `GET /api/auth/me`, and with the API down (or answering 5xx) it
 shows only a "can't reach the server" screen with Retry — no editor, no chord agent. Start it
@@ -293,7 +293,8 @@ Each was chosen against a real alternative. Don't substitute without a reason.
 | Separation library | **`demucs-web`**, not hand-ported inference | It owns STFT (4096/1024), reflect padding, segmentation and overlap-add — all easy to get subtly wrong. Costs: it hardcodes four sources, so a guitar stem isn't available. |
 | Stem storage | **WAV** | Trivial to encode with no dependency; the browser has no non-realtime MP3/Opus encoder. Costs ~10MB per stem-minute on disk. |
 | Isolation policy | **COEP `credentialless`**, not `require-corp` | `require-corp` blocks cross-origin subresources that don't opt in, which would break fetching the model from Hugging Face. |
-| Accounts backend | **Fastify + Drizzle ORM + MySQL**, in `server/api/` sharing the root `package.json` | Not a separate package/workspace: one install, one lockfile. Drizzle keeps the schema in TypeScript with committed SQL migrations. `DATABASE_URL` is the only config — nothing assumes where MySQL runs. |
+| Accounts backend | **Fastify + Drizzle ORM + MySQL**, in `services/accounts/` | Drizzle keeps the schema in TypeScript with committed SQL migrations. `DATABASE_URL` is the only config — nothing assumes where MySQL runs. |
+| Repo layout | **npm workspaces, one folder per service** (`apps/web`, `services/accounts`, `services/chord-agent`, `packages/contracts`) | Not separate repos or a deeper microservice split: the three already deploy as separate images and talk only over HTTP, and accounts owns the one database. Workspaces keep one `npm install` and one lockfile while each image installs only its own dependencies. Costs: every build context is the repo root (that is where the lockfile is), and each Dockerfile copies every workspace manifest so `npm ci` accepts the lockfile. |
 | Password hashing | **`@node-rs/argon2`** (argon2id) | Not `argon2` (node-gyp): ships prebuilt binaries, so `npm ci` on a clean runner needs no C toolchain. |
 | Sessions | **Server-side row + opaque cookie** | Not JWT: logout must actually end a session, which a stateless token can't do. The table holds a SHA-256 of the token, never the token, so a DB leak can't be replayed. Costs one query per `me`. |
 | Lyrics | **From the user's own Ultimate Guitar chart, or typed** | No lyrics *provider* is integrated (Musixmatch/LyricFind need commercial terms; lyric sites are off-limits). The chord agent keeps the lyrics on the chart the user's own subscribed account opens, and they are used on slides and to time the deck. |
@@ -358,14 +359,20 @@ for the *transition* out of fullscreen rather than testing "focus && !active", b
 ```bash
 npm start          # vite + the chord agent's local service together; Ctrl+C stops both
 npm run dev        # vite dev server only — the daily loop when the agent isn't needed
-npm test           # vitest — 760 tests; needs no database
-npm run typecheck  # app, chord agent and accounts backend tsconfigs
-npm run build      # typecheck + production build
+npm test           # vitest — 761 tests across the web, accounts and chord-agent projects; needs no database
+npm run typecheck  # one tsconfig per workspace: apps/web, services/chord-agent, services/accounts
+npm run build      # typecheck + production build into apps/web/dist
 npm run api:server   # accounts backend on 127.0.0.1:4319 (needs DATABASE_URL)
-npm run api:migrate  # apply server/api/migrations to DATABASE_URL
-npm run api:generate # after editing server/api/schema.ts: write a new migration, commit it
+npm run api:migrate  # apply services/accounts/migrations to DATABASE_URL
+npm run api:generate # after editing services/accounts/src/schema.ts: write a new migration, commit it
 npm run api:make-admin # create the ADMIN_USERNAME account; the password is typed, never passed
 ```
+
+Run every command from the repo root: `.env` lives there and is shared by all three, and the
+chord agent keeps `.ug-agent/` relative to the working directory. Each workspace also has its
+own scripts (`npm run server -w services/accounts`), but the root names above are the
+documented ones. Dependencies go in the workspace that uses them (`npm install <pkg> -w
+services/accounts`); only shared tooling (TypeScript, Vitest, tsx, `@types/node`) sits at the root.
 
 Auth logic is tested against `MemoryStore`, an in-memory `AuthStore`; `db.test.ts`
 exercises the real MySQL store and is skipped unless `DATABASE_URL` is set.
@@ -378,7 +385,7 @@ Break these and the design stops working. Each was argued through, not defaulted
 
 0. **Slides live in one 1280×720 space, scaled at the edges.** Never fork `SlideRenderer`
    into a separate "present" renderer; never store screen pixels or percentages.
-1. **No `fs`/`path`/`child_process`/Electron outside the adapter layer.** `src/` is
+1. **No `fs`/`path`/`child_process`/Electron outside the adapter layer.** `apps/web/src/` is
    browser-pure.
 2. **Nothing derived is stored in `song.json`.** Roman numerals, canonical rotations,
    n-grams and edge weights are index data, rebuilt on scan — so changing the matching
@@ -406,11 +413,15 @@ Break these and the design stops working. Each was argued through, not defaulted
    guards this for the view state.
 9. **Docker files, CI workflows and secrets belong to the owner.** Agents do not create a
    Dockerfile, compose file, other container config, or anything under `.github/workflows/`.
+   The existing ones (each service's `Dockerfile`, `apps/web/nginx.conf`, root `compose.yaml`)
+   were written at the owner's request; change them only when the owner asks.
    Where MySQL (or anything else) runs is the owner's decision; code reads `DATABASE_URL`
    and assumes nothing else.
-10. **The editor requires a signed-in user; `src/` never imports from `server/`.** The two
-    sides share only types (`src/ug/types.ts` is the existing pattern) and talk over HTTP.
-    Auth database changes go in a **new** Drizzle migration in `server/api/migrations/`,
+10. **The editor requires a signed-in user; `apps/web` never depends on `services/*`.** They
+    share only types, through `packages/contracts` (types only, no runtime code), and talk over
+    HTTP. The one exception is a devDependency: `apps/web/dev/proxy.test.ts` starts the real
+    accounts app behind the Vite proxy. A service never depends on another service either.
+    Auth database changes go in a **new** Drizzle migration in `services/accounts/migrations/`,
     never an edit to a committed one — a database somewhere has already run it.
 
 
@@ -561,7 +572,7 @@ Break these and the design stops working. Each was argued through, not defaulted
 Revisited by the user; the earlier "no lyrics at all" rule is replaced. Lyrics come from exactly
 two places: text the user types or pastes, and the lyric lines on the Ultimate Guitar chart that
 the chord agent opens with the user's own subscribed account (`ChordLine.row`/`lyric`,
-`server/ug/core.ts` `parseChordContent`). No lyric provider or lyric site is integrated —
+`services/chord-agent/src/core.ts` `parseChordContent`). No lyric provider or lyric site is integrated —
 Musixmatch/LyricFind need commercial terms and scraping lyric sites breaks theirs; don't add one.
 
 What the lyrics are for: they appear under the chords on generated slides, and they time the deck.
@@ -579,44 +590,59 @@ alone.
 
 ## File map
 
-```
-src/
-├── schema/
-│   ├── deck.ts       ★ THE DOCUMENT. Deck, Slide, SlideElement (text|image|shape|tab),
-│   │                   Background (color|image), Theme, cue helpers
-│   │                   (buildCues/slideIndexAt/formatCue/parseCue), migrateDeck.
-│   ├── song.ts       song-study document + migrateSong
-│   └── blocks.ts     song-study slide blocks
-├── deck/
-│   ├── templates.ts  LAYOUTS (placeholder generators), THEME_PRESETS, applyLayout()
-│   ├── geometry.ts   ★ editing maths: snapping, marquee enclosure, bounds, align
-│   └── bundle.ts     .zip export/import of a deck and its media
-├── adapters/         the only place the platform may leak in
-│   ├── types.ts · paths.ts · browser.ts · indexeddb.ts
-│   └── index.ts      sharedLibraryAdapter() — ONE instance; attachment is
-│                     per-instance state, so two would disagree about being open
-├── store/            deckStore ★ · playerStore · libraryStore · graphStore
-├── components/       controls ★ · icons · DeckLibraryScreen · DeckScreen ·
-│                     deck/{SlideRenderer ★,
-│                     SlideCanvas ★, CanvasContextMenu, SlidePanel, EditorToolbar,
-│                     PropertiesPanel, TimingPanel ★, PresentMode ★,
-│                     BackgroundEditor, StemMixer, SeparateStems,
-│                     useDeckAssets, useFullscreen} · (song-study screens)
-├── theory/ graph/    song-study: roman numerals, Booth's rotation, n-grams, edges
-└── types/            ambient .d.ts only (Vite env)
+One folder per service, each with its own code, `package.json`, `tsconfig.json` and
+`Dockerfile`. Paths written `src/…` elsewhere in this file mean `apps/web/src/…`.
 
-server/
-├── ug/               chord agent's local service (127.0.0.1:4318)
-└── api/              accounts backend (127.0.0.1:4319)
-    ├── app.ts        buildApp({store}) — routes, cookie flags, rate limit, health
-    ├── auth.ts       argon2id, 30-day sessions, dummy-hash verify for unknown users
-    ├── throttle.ts   per-username lockout: 5 failed logins → 15 min, from any IP
-    ├── proxy.ts      Vite proxy entry: never relays X-Forwarded-*, reports its own connection
-    ├── rules.ts      the one Zod schema for username/password
-    ├── store.ts      AuthStore interface + MemoryStore (the tests' fake)
-    ├── db.ts · schema.ts   MySqlStore + Drizzle tables (users, sessions)
-    ├── migrations/   committed SQL from drizzle-kit
-    └── server.ts · migrate.ts · config.ts
+```
+apps/web/                 the editor (React). Vite in development, nginx in its image
+├── src/
+│   ├── schema/
+│   │   ├── deck.ts       ★ THE DOCUMENT. Deck, Slide, SlideElement (text|image|shape|tab),
+│   │   │                   Background (color|image), Theme, cue helpers
+│   │   │                   (buildCues/slideIndexAt/formatCue/parseCue), migrateDeck.
+│   │   ├── song.ts       song-study document + migrateSong
+│   │   └── blocks.ts     song-study slide blocks
+│   ├── deck/
+│   │   ├── templates.ts  LAYOUTS (placeholder generators), THEME_PRESETS, applyLayout()
+│   │   ├── geometry.ts   ★ editing maths: snapping, marquee enclosure, bounds, align
+│   │   └── bundle.ts     .zip export/import of a deck and its media
+│   ├── adapters/         the only place the platform may leak in
+│   │   ├── types.ts · paths.ts · browser.ts · indexeddb.ts
+│   │   └── index.ts      sharedLibraryAdapter() — ONE instance; attachment is
+│   │                     per-instance state, so two would disagree about being open
+│   ├── store/            deckStore ★ · playerStore · libraryStore · graphStore
+│   ├── components/       controls ★ · icons · DeckLibraryScreen · DeckScreen ·
+│   │                     deck/{SlideRenderer ★,
+│   │                     SlideCanvas ★, CanvasContextMenu, SlidePanel, EditorToolbar,
+│   │                     PropertiesPanel, TimingPanel ★, PresentMode ★,
+│   │                     BackgroundEditor, StemMixer, SeparateStems,
+│   │                     useDeckAssets, useFullscreen} · (song-study screens)
+│   ├── theory/ graph/    song-study: roman numerals, Booth's rotation, n-grams, edges
+│   └── types/            ambient .d.ts only (Vite env)
+├── dev/proxy.ts          Vite proxy entry for the API: never relays X-Forwarded-*, reports
+│                         its own connection (+ proxy.test.ts, against the real accounts app)
+├── vite.config.ts · index.html
+└── Dockerfile · nginx.conf   production build behind nginx, which proxies /api
+
+services/
+├── chord-agent/          chord agent's local service (127.0.0.1:4318)
+│   └── src/ · Dockerfile
+└── accounts/             accounts backend (127.0.0.1:4319)
+    ├── src/
+    │   ├── app.ts        buildApp({store}) — routes, cookie flags, rate limit, health
+    │   ├── auth.ts       argon2id, 30-day sessions, dummy-hash verify for unknown users
+    │   ├── throttle.ts   per-username lockout: 5 failed logins → 15 min, from any IP
+    │   ├── rules.ts      the one Zod schema for username/password
+    │   ├── store.ts      AuthStore interface + MemoryStore (the tests' fake)
+    │   ├── db.ts · schema.ts   MySqlStore + Drizzle tables (users, sessions)
+    │   └── server.ts · migrate.ts · config.ts
+    ├── migrations/       committed SQL from drizzle-kit
+    └── drizzle.config.ts · Dockerfile
+
+packages/contracts/       types shared by web and chord agent (was src/ug/types.ts)
+
+compose.yaml · dev.ts (`npm start`) · vitest.config.ts (one project per workspace)
+tsconfig.base.json (every workspace's tsconfig extends it) · .env (shared, at the root)
 ```
 
 ### On disk
