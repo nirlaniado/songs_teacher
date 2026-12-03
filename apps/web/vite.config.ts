@@ -28,9 +28,9 @@ const proxy = {
   "/api/health": apiProxy(),
 };
 
-// Resolved from this file, so the root scripts (`vite --config apps/web/vite.config.ts`) and
-// `npm run dev -w apps/web` serve the same app. `.env` stays at the repo root, shared with
-// the services, which is where VITE_* overrides are read from.
+// Resolved from this file, so the root scripts (`vite --config apps/web/vite.config.ts`) serve
+// this app whatever the working directory. `.env` stays at the repo root, shared with the
+// services, which is where VITE_* overrides are read from.
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
