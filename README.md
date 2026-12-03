@@ -61,8 +61,21 @@ ULTIMATE_GUITAR_PASSWORD=your-password
 
 ## Project layout
 
+One folder per service. Each holds its own code, `package.json`, `tsconfig.json` and
+`Dockerfile`; they are npm workspaces, so there is still one `npm install` and one lockfile,
+and every command runs from the repo root.
+
+| Folder | Service | Image |
+|---|---|---|
+| `apps/web` | the editor (React); Vite in development | `apps/web/Dockerfile` (build → nginx, `nginx.conf`) |
+| `services/accounts` | accounts API, port 4319 | `services/accounts/Dockerfile` (also runs migrations) |
+| `services/chord-agent` | chord agent, port 4318 | `services/chord-agent/Dockerfile` (with Chromium) |
+| `packages/contracts` | types shared by web and chord agent | — |
+
+`compose.yaml` at the root runs them together with MySQL.
+
 ```
-src/
+apps/web/src/
 ├── schema/
 │   ├── deck.ts       ★ the primary document: Deck, Slide, SlideElement
 │   │                   (text | image | shape | tab), Theme, cue helpers.
@@ -107,23 +120,27 @@ src/
 └── example/
     └── song.example.json
 
-server/
-├── ug/               the chord agent's local service (port 4318)
-└── api/              accounts backend (port 4319) — Fastify + Drizzle + MySQL
-    ├── app.ts          routes, cookie, rate limit; buildApp() takes any AuthStore
-    ├── throttle.ts     per-username login lockout
-    ├── proxy.ts        the Vite proxy entry for /api/auth and /api/health; never relays X-Forwarded-*
-    ├── auth.ts         argon2id hashing, 30-day sessions, constant-work login
-    ├── rules.ts        the one Zod schema for usernames and passwords
-    ├── store.ts        AuthStore interface + the in-memory fake the tests use
-    ├── db.ts · schema.ts  the MySQL store and its Drizzle tables
-    ├── migrate.ts      applies migrations/ (committed SQL)
-    └── server.ts       entry point, listens on 127.0.0.1:4319
+apps/web/dev/
+└── proxy.ts          the Vite proxy entry for /api/auth, /api/admin and /api/health; never relays X-Forwarded-*
+
+services/
+├── chord-agent/src/  the chord agent's local service (port 4318)
+└── accounts/         accounts backend (port 4319) — Fastify + Drizzle + MySQL
+    ├── migrations/     committed SQL from drizzle-kit
+    └── src/
+        ├── app.ts          routes, cookie, rate limit; buildApp() takes any AuthStore
+        ├── throttle.ts     per-username login lockout
+        ├── auth.ts         argon2id hashing, 30-day sessions, constant-work login
+        ├── rules.ts        the one Zod schema for usernames and passwords
+        ├── store.ts        AuthStore interface + the in-memory fake the tests use
+        ├── db.ts · schema.ts  the MySQL store and its Drizzle tables
+        ├── migrate.ts      applies migrations/ (committed SQL)
+        └── server.ts       entry point, listens on 127.0.0.1:4319
 ```
 
 ## Accounts backend
 
-A small Fastify service in `server/api/` that gives users username/password accounts in
+A small Fastify service in `services/accounts/` that gives users username/password accounts in
 MySQL. No deck, song or audio is stored on the server. The app requires it: without the API
 it shows only a "can't reach the server" screen with Retry. `npm start` and `npm run dev` do
 not start it; run `npm run api:server` alongside them.
@@ -131,7 +148,7 @@ not start it; run `npm run api:server` alongside them.
 1. Have a MySQL 8.0.13+ server somewhere (the app assumes nothing about where) and an empty
    database for it.
 2. Put its URL in `.env` as `DATABASE_URL` (see `.env.example`).
-3. `npm run api:migrate` applies the committed SQL migrations in `server/api/migrations/`.
+3. `npm run api:migrate` applies the committed SQL migrations in `services/accounts/migrations/`.
 4. With `ADMIN_USERNAME` set in `.env`, `npm run api:make-admin` creates the owner's account. It
    asks for the password on the terminal, without echo, twice; never as an argument or from the
    environment. If the account exists it only offers to set a new password, which signs that
@@ -202,12 +219,12 @@ The Vite proxy is a development server and trusts nobody: it always discards a c
 `X-Forwarded-For`/`-Proto`/`-Host` and reports its own connection instead. It does not read
 `TRUST_PROXY`.
 
-After changing `server/api/schema.ts`, run `npm run api:generate` to write a new migration
+After changing `services/accounts/src/schema.ts`, run `npm run api:generate` to write a new migration
 and commit it. `npm test` needs no database; the MySQL store's own test runs only when
 `DATABASE_URL` is set, against a migrated database.
 
-**Docker files belong to the owner.** No Dockerfile, compose file or other container
-config is written by the agent team.
+**Docker files belong to the owner.** Each service's `Dockerfile` and the root `compose.yaml`
+were written at the owner's request; the agent team changes them only when the owner asks.
 
 ## Ultimate Guitar chord agent
 
@@ -552,7 +569,7 @@ streaming service.
 
 ## The adapter boundary
 
-`LibraryAdapter` in [types.ts](src/adapters/types.ts) is the entire platform surface.
+`LibraryAdapter` in [types.ts](apps/web/src/adapters/types.ts) is the entire platform surface.
 Everything above it is plain browser code — React, WaveSurfer, the theory engine, the
 graph. **No `fs`, `path`, `child_process`, or Electron imports in the renderer, ever.**
 
@@ -561,7 +578,7 @@ devtools, and shipping on Electron later is a second implementation of one file 
 than a port. When you want the filesystem, add a method here — don't reach around it.
 
 Two implementations exist today, chosen by `createLibraryAdapter()` in
-[adapters/index.ts](src/adapters/index.ts):
+[adapters/index.ts](apps/web/src/adapters/index.ts):
 
 - **`BrowserLibraryAdapter`** — File System Access API, a real folder on disk. Chromium
   only (Chrome, Edge, Brave); no directory picker in Firefox or Safari.

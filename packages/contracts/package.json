@@ -1,0 +1,10 @@
+{
+  "name": "@songs-teacher/contracts",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Types shared by the web app and the chord agent. Types only: no runtime code.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
