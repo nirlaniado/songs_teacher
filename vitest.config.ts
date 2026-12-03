@@ -8,6 +8,8 @@ export default defineConfig({
       "apps/web/vite.config.ts",
       { test: { name: "accounts", root: "services/accounts" } },
       { test: { name: "chord-agent", root: "services/chord-agent" } },
+      // Types only today, so no tests yet; listed so a future one is not silently skipped.
+      { test: { name: "contracts", root: "packages/contracts", passWithNoTests: true } },
     ],
   },
 });
