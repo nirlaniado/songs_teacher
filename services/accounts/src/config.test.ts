@@ -1,7 +1,18 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseTrustProxy } from "./config";
+import { listenHost, parseTrustProxy } from "./config";
+
+describe("listenHost", () => {
+  it("defaults to loopback", () => {
+    expect(listenHost(undefined)).toBe("127.0.0.1");
+    expect(listenHost("  ")).toBe("127.0.0.1");
+  });
+
+  it("takes LISTEN_HOST when set", () => {
+    expect(listenHost(" 0.0.0.0 ")).toBe("0.0.0.0");
+  });
+});
 
 describe("parseTrustProxy", () => {
   it("defaults to trusting nobody", () => {

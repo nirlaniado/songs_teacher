@@ -16,9 +16,11 @@
 # Without agent:  docker compose up -d --build db migrate api web
 # Create admin:   docker compose run --rm api node services/accounts/dist/make-admin.mjs
 #
-# The API and the agent listen on 127.0.0.1 only, so `web` and `agent` join the api
-# container's network namespace and reach them there, exactly as Vite does in development.
-# That is also why the web port is published on the api service.
+# Every service has its own container on the project network and reaches the others by name
+# (api:4319, agent:4318). The API and the agent listen on 0.0.0.0 here (LISTEN_HOST); outside
+# Docker they default to 127.0.0.1. Only `web` publishes a port. It has a fixed address, and
+# that address is the only proxy the API trusts for X-Forwarded-* (TRUST_PROXY).
+# Rebuilding or restarting one service doesn't break the others: nginx looks the names up again.
 
 x-database-url: &database-url mysql://${MYSQL_USER:-songs_teacher}:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@db:3306/${MYSQL_DATABASE:-songs_teacher}
 
@@ -58,10 +60,10 @@ services:
     environment:
       DATABASE_URL: *database-url
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
-      # Only nginx in the shared namespace reaches the API, and it never relays a caller's X-Forwarded-*.
-      TRUST_PROXY: loopback
-    ports:
-      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+      LISTEN_HOST: 0.0.0.0
+      # Only nginx's fixed address (web, below) is trusted, and nginx never relays a caller's
+      # X-Forwarded-*. Other containers can reach the API but can't forge their IP or `Secure`.
+      TRUST_PROXY: &web-ip 172.30.0.10
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -73,15 +75,21 @@ services:
         VITE_DEMUCS_MODEL_URL: ${VITE_DEMUCS_MODEL_URL:-}
         VITE_ALIGN_MODEL_URL: ${VITE_ALIGN_MODEL_URL:-}
     restart: unless-stopped
-    network_mode: "service:api"
+    environment:
+      API_UPSTREAM: api:4319
+      AGENT_UPSTREAM: agent:4318
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    networks:
+      default: { ipv4_address: *web-ip }
     depends_on:
       api: { condition: service_healthy }
 
   agent:
     build: { context: ., dockerfile: services/chord-agent/Dockerfile }
     restart: unless-stopped
-    network_mode: "service:api"
     environment:
+      LISTEN_HOST: 0.0.0.0
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       UG_AGENT_MODEL: ${UG_AGENT_MODEL:-}
@@ -89,9 +97,13 @@ services:
       ULTIMATE_GUITAR_PASSWORD: ${ULTIMATE_GUITAR_PASSWORD:-}
     volumes:
       - agent-data:/app/.ug-agent
-    # It lives in the api container's network namespace, so it starts once that is up.
-    depends_on:
-      api: { condition: service_healthy }
+
+# A fixed subnet so web's address (TRUST_PROXY) is known in advance.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   db-data:

@@ -19,6 +19,11 @@ ENV VITE_DEMUCS_MODEL_URL=${VITE_DEMUCS_MODEL_URL} \
 RUN npx vite build --config apps/web/vite.config.ts
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# Rendered into /etc/nginx/conf.d/default.conf at startup, replacing the stock one.
+COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
+# Defaults for running the image on its own; compose points them at the api and agent services.
+ENV API_UPSTREAM=127.0.0.1:4319 \
+    AGENT_UPSTREAM=127.0.0.1:4318 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

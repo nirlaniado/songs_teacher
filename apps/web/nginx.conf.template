@@ -1,16 +1,29 @@
 # Serves the built app and proxies /api, as the Vite dev server does.
-# This container shares the api container's network, so the services are on 127.0.0.1.
+#
+# A template: the nginx image renders it at startup (20-envsubst-on-templates.sh), filling in
+#   ${API_UPSTREAM}            the accounts API, host:port (compose: api:4319)
+#   ${AGENT_UPSTREAM}          the chord agent, host:port  (compose: agent:4318)
+#   ${NGINX_LOCAL_RESOLVERS}   the container's own DNS server, set by the image's
+#                              15-local-resolvers.envsh (Docker's 127.0.0.11, or kube-dns)
+# Only those names are substituted; nginx's own $variables below are left alone.
 server {
     listen 8080;
     server_name _;
     root /usr/share/nginx/html;
+
+    # Upstreams in variables, so their names are looked up per request (valid=10s), not once at
+    # startup: a recreated api container gets a new IP, which a startup lookup would never see,
+    # and a stack started without the agent would otherwise stop nginx from starting at all.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $api_upstream http://${API_UPSTREAM};
+    set $agent_upstream http://${AGENT_UPSTREAM};
 
     # Cross-origin isolation for the threaded ONNX runtime (see vite.config.ts).
     add_header Cross-Origin-Opener-Policy "same-origin" always;
     add_header Cross-Origin-Embedder-Policy "credentialless" always;
 
     # Like apps/web/dev/proxy.ts: a caller's X-Forwarded-* are replaced, never relayed,
-    # because the API trusts this hop (TRUST_PROXY=loopback).
+    # because the API trusts this hop (compose gives web a fixed IP, and TRUST_PROXY lists only it).
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
@@ -19,13 +32,13 @@ server {
     proxy_set_header Forwarded "";
     proxy_set_header X-Real-IP "";
 
-    location /api/auth   { proxy_pass http://127.0.0.1:4319; }
-    location /api/admin  { proxy_pass http://127.0.0.1:4319; }
-    location /api/health { proxy_pass http://127.0.0.1:4319; }
+    location /api/auth   { proxy_pass $api_upstream; }
+    location /api/admin  { proxy_pass $api_upstream; }
+    location /api/health { proxy_pass $api_upstream; }
 
     # The chord agent drives a browser, so its requests can take minutes.
     location /api/ug {
-        proxy_pass http://127.0.0.1:4318;
+        proxy_pass $agent_upstream;
         proxy_read_timeout 600s;
         client_max_body_size 10m;
     }
