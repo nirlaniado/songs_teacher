@@ -359,8 +359,8 @@ for the *transition* out of fullscreen rather than testing "focus && !active", b
 ```bash
 npm start          # vite + the chord agent's local service together; Ctrl+C stops both
 npm run dev        # vite dev server only — the daily loop when the agent isn't needed
-npm test           # vitest — 761 tests across the web, accounts and chord-agent projects; needs no database
-npm run typecheck  # one tsconfig per workspace: apps/web, services/chord-agent, services/accounts
+npm test           # vitest — 761 tests, one project per workspace; needs no database
+npm run typecheck  # one tsconfig per workspace: apps/web, services/chord-agent, services/accounts, packages/contracts
 npm run build      # typecheck + production build into apps/web/dist
 npm run api:server   # accounts backend on 127.0.0.1:4319 (needs DATABASE_URL)
 npm run api:migrate  # apply services/accounts/migrations to DATABASE_URL
@@ -369,9 +369,10 @@ npm run api:make-admin # create the ADMIN_USERNAME account; the password is type
 ```
 
 Run every command from the repo root: `.env` lives there and is shared by all three, and the
-chord agent keeps `.ug-agent/` relative to the working directory. Each workspace also has its
-own scripts (`npm run server -w services/accounts`), but the root names above are the
-documented ones. Dependencies go in the workspace that uses them (`npm install <pkg> -w
+chord agent keeps `.ug-agent/` relative to the working directory. That is why the services'
+own `package.json` files carry no start scripts: run from a workspace folder they would miss
+both. (`api:generate` is the exception: drizzle-kit must run inside `services/accounts`, so
+its config loads `../../.env` itself.) Dependencies go in the workspace that uses them (`npm install <pkg> -w
 services/accounts`); only shared tooling (TypeScript, Vitest, tsx, `@types/node`) sits at the root.
 
 Auth logic is tested against `MemoryStore`, an in-memory `AuthStore`; `db.test.ts`
