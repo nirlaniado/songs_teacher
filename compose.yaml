@@ -13,7 +13,7 @@
 #
 # Start:          docker compose up -d --build
 # With agent:     docker compose --profile agent up -d --build
-# Create admin:   docker compose run --rm api node --import tsx services/accounts/src/make-admin.ts
+# Create admin:   docker compose run --rm api node services/accounts/dist/make-admin.mjs
 #
 # The API and the agent listen on 127.0.0.1 only, so `web` and `agent` join the api
 # container's network namespace and reach them there, exactly as Vite does in development.
@@ -43,7 +43,7 @@ services:
   migrate:
     build: { context: ., dockerfile: services/accounts/Dockerfile }
     image: songs-teacher-api
-    command: ["node", "--import", "tsx", "services/accounts/src/migrate.ts"]
+    command: ["node", "--enable-source-maps", "services/accounts/dist/migrate.mjs"]
     environment:
       DATABASE_URL: *database-url
     depends_on:

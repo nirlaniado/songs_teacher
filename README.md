@@ -68,11 +68,17 @@ and every command runs from the repo root.
 | Folder | Service | Image |
 |---|---|---|
 | `apps/web` | the editor (React); Vite in development | `apps/web/Dockerfile` (build → nginx, `nginx.conf`) |
-| `services/accounts` | accounts API, port 4319 | `services/accounts/Dockerfile` (also runs migrations) |
-| `services/chord-agent` | chord agent, port 4318 | `services/chord-agent/Dockerfile` (with Chromium) |
+| `services/accounts` | accounts API, port 4319 | `services/accounts/Dockerfile` (Alpine; also runs migrations) |
+| `services/chord-agent` | chord agent, port 4318 | `services/chord-agent/Dockerfile` (Debian; headless Chromium) |
 | `packages/contracts` | types shared by web and chord agent | — |
 
 `compose.yaml` at the root runs them together with MySQL.
+
+The two Node services' images run plain JavaScript, not TypeScript: `build-services.ts` bundles
+each service with esbuild (`npm run build:services` does the same locally, into
+`services/<name>/dist`). Only what can't be bundled is installed in the image: argon2's native
+binary for accounts, and Playwright for the chord agent. The admin account in the Docker stack
+is created with `docker compose run --rm api node services/accounts/dist/make-admin.mjs`.
 
 ```
 apps/web/src/

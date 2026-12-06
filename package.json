@@ -13,6 +13,7 @@
     "start": "node --import tsx dev.ts",
     "dev": "vite --config apps/web/vite.config.ts",
     "build": "npm run typecheck && vite build --config apps/web/vite.config.ts",
+    "build:services": "node --import tsx build-services.ts",
     "preview": "vite preview --config apps/web/vite.config.ts",
     "typecheck": "tsc -p apps/web && tsc -p services/chord-agent && tsc -p services/accounts && tsc -p packages/contracts",
     "test": "vitest run",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.25.12",
     "tsx": "^4.23.13",
     "typescript": "^5.7.0",
     "vitest": "^3.2.7"
