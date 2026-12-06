@@ -295,6 +295,7 @@ Each was chosen against a real alternative. Don't substitute without a reason.
 | Isolation policy | **COEP `credentialless`**, not `require-corp` | `require-corp` blocks cross-origin subresources that don't opt in, which would break fetching the model from Hugging Face. |
 | Accounts backend | **Fastify + Drizzle ORM + MySQL**, in `services/accounts/` | Drizzle keeps the schema in TypeScript with committed SQL migrations. `DATABASE_URL` is the only config — nothing assumes where MySQL runs. |
 | Repo layout | **npm workspaces, one folder per service** (`apps/web`, `services/accounts`, `services/chord-agent`, `packages/contracts`) | Not separate repos or a deeper microservice split: the three already deploy as separate images and talk only over HTTP, and accounts owns the one database. Workspaces keep one `npm install` and one lockfile while each image installs only its own dependencies. Costs: every build context is the repo root (that is where the lockfile is), and each Dockerfile copies every workspace manifest so `npm ci` accepts the lockfile. |
+| Service images | **esbuild bundles run by plain `node`**, multi-stage | Not `tsx` at runtime: the image carries the bundle plus only what can't be bundled (argon2's native binary; Playwright). Accounts runs on Alpine (argon2 ships a musl build); the agent stays on Debian because Playwright's Chromium doesn't support musl, and installs only the headless shell because the container always runs headless. Costs: a build step, and a bundling mistake that unit tests (which run the source) can't see, which is why `bundle.test.ts` in each service runs the built bundle. |
 | Password hashing | **`@node-rs/argon2`** (argon2id) | Not `argon2` (node-gyp): ships prebuilt binaries, so `npm ci` on a clean runner needs no C toolchain. |
 | Sessions | **Server-side row + opaque cookie** | Not JWT: logout must actually end a session, which a stateless token can't do. The table holds a SHA-256 of the token, never the token, so a DB leak can't be replayed. Costs one query per `me`. |
 | Lyrics | **From the user's own Ultimate Guitar chart, or typed** | No lyrics *provider* is integrated (Musixmatch/LyricFind need commercial terms; lyric sites are off-limits). The chord agent keeps the lyrics on the chart the user's own subscribed account opens, and they are used on slides and to time the deck. |
@@ -359,9 +360,10 @@ for the *transition* out of fullscreen rather than testing "focus && !active", b
 ```bash
 npm start          # vite + the chord agent's local service together; Ctrl+C stops both
 npm run dev        # vite dev server only — the daily loop when the agent isn't needed
-npm test           # vitest — 761 tests, one project per workspace; needs no database
+npm test           # vitest — 765 tests, one project per workspace; needs no database
 npm run typecheck  # one tsconfig per workspace: apps/web, services/chord-agent, services/accounts, packages/contracts
 npm run build      # typecheck + production build into apps/web/dist
+npm run build:services # esbuild bundles of accounts + chord agent (what their images run)
 npm run api:server   # accounts backend on 127.0.0.1:4319 (needs DATABASE_URL)
 npm run api:migrate  # apply services/accounts/migrations to DATABASE_URL
 npm run api:generate # after editing services/accounts/src/schema.ts: write a new migration, commit it

@@ -8,7 +8,7 @@ COPY services/chord-agent/package.json services/chord-agent/
 COPY packages/contracts ./packages/contracts
 COPY apps/web/package.json apps/web/
 # Root dev dependencies (vite's peers, typescript) are part of the web build, so the root is included.
-RUN npm ci -w apps/web --include-workspace-root
+RUN --mount=type=cache,target=/root/.npm npm ci -w apps/web --include-workspace-root
 COPY apps/web ./apps/web
 # Optional model URL overrides; Vite inlines VITE_* into the bundle, so never pass a secret here.
 ARG VITE_DEMUCS_MODEL_URL
