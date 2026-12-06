@@ -4,7 +4,15 @@ import { isIP } from "node:net";
 loadEnv({ quiet: true });
 
 export const PORT = 4319;
-export const HOST = "127.0.0.1";
+/**
+ * The address the API listens on (LISTEN_HOST). Loopback unless told otherwise: in development
+ * only the Vite proxy on this machine should reach it. In Docker it is 0.0.0.0, so nginx in its
+ * own container can. Not named HOST, which some shells (zsh) set to the machine's name.
+ */
+export function listenHost(value = process.env.LISTEN_HOST): string {
+  return value?.trim() || "127.0.0.1";
+}
+export const HOST = listenHost();
 
 export function databaseUrl(): string | undefined {
   return process.env.DATABASE_URL || undefined;

@@ -67,7 +67,7 @@ and every command runs from the repo root.
 
 | Folder | Service | Image |
 |---|---|---|
-| `apps/web` | the editor (React); Vite in development | `apps/web/Dockerfile` (build → nginx, `nginx.conf`) |
+| `apps/web` | the editor (React); Vite in development | `apps/web/Dockerfile` (build → nginx, `nginx.conf.template`) |
 | `services/accounts` | accounts API, port 4319 | `services/accounts/Dockerfile` (Alpine; also runs migrations) |
 | `services/chord-agent` | chord agent, port 4318 | `services/chord-agent/Dockerfile` (Debian; headless Chromium) |
 | `packages/contracts` | types shared by web and chord agent | — |
@@ -216,14 +216,18 @@ self-deletion and tells the page not to offer it.
 
 `TRUST_PROXY` (see `.env.example`) names the proxy in front of the API, so the API can
 see the real client IP and know whether the request was HTTPS. In development that is the
-Vite proxy on the same machine: set `loopback`. In production it is whatever reverse proxy
-the deployment puts in front of the API. It takes only explicit IPs, CIDRs and the names
+Vite proxy on the same machine: set `loopback`. In `compose.yaml` it is nginx's fixed address
+on the project network. In production it is whatever reverse proxy the deployment puts in front
+of the API. It takes only explicit IPs, CIDRs and the names
 `loopback`, `linklocal` and `uniquelocal`; `true`, hop counts and `/0` are refused at
 startup, because trusting every hop lets a client forge its IP past the rate limit.
 
 The Vite proxy is a development server and trusts nobody: it always discards a caller's
 `X-Forwarded-For`/`-Proto`/`-Host` and reports its own connection instead. It does not read
 `TRUST_PROXY`.
+
+The API and the chord agent listen on `127.0.0.1` unless `LISTEN_HOST` says otherwise.
+`compose.yaml` sets `0.0.0.0`, so nginx reaches them by service name from its own container.
 
 After changing `services/accounts/src/schema.ts`, run `npm run api:generate` to write a new migration
 and commit it. `npm test` needs no database; the MySQL store's own test runs only when

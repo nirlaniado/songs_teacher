@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { z } from "zod";
 import { GuitarAgent } from "./agent.js";
 import { AgentError } from "./core.js";
-import { serviceStatus } from "./config.js";
+import { config, serviceStatus } from "./config.js";
 
 const agent = new GuitarAgent();
 // Handles requests from the local interface: validates the origin and input, then routes to status checks or agent job creation, continuation, and cancellation.
@@ -51,7 +51,7 @@ const server = createServer(async (req, res) => {
   }
 });
 // Starts the service on the loopback address only and prints its address when it is ready to accept requests.
-server.listen(4318, "127.0.0.1", () => console.log("Ultimate Guitar agent: http://127.0.0.1:4318"));
+server.listen(4318, config.listenHost, () => console.log(`Ultimate Guitar agent: http://${config.listenHost}:4318`));
 // On shutdown, stops accepting connections, closes the browser, and exits the service.
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
   server.close(); void agent.close().finally(() => process.exit(0));

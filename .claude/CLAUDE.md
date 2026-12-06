@@ -416,7 +416,7 @@ Break these and the design stops working. Each was argued through, not defaulted
    guards this for the view state.
 9. **Docker files, CI workflows and secrets belong to the owner.** Agents do not create a
    Dockerfile, compose file, other container config, or anything under `.github/workflows/`.
-   The existing ones (each service's `Dockerfile`, `apps/web/nginx.conf`, root `compose.yaml`)
+   The existing ones (each service's `Dockerfile`, `apps/web/nginx.conf.template`, root `compose.yaml`)
    were written at the owner's request; change them only when the owner asks.
    Where MySQL (or anything else) runs is the owner's decision; code reads `DATABASE_URL`
    and assumes nothing else.
@@ -625,7 +625,7 @@ apps/web/                 the editor (React). Vite in development, nginx in its 
 ├── dev/proxy.ts          Vite proxy entry for the API: never relays X-Forwarded-*, reports
 │                         its own connection (+ proxy.test.ts, against the real accounts app)
 ├── vite.config.ts · index.html
-└── Dockerfile · nginx.conf   production build behind nginx, which proxies /api
+└── Dockerfile · nginx.conf.template   production build behind nginx, which proxies /api
 
 services/
 ├── chord-agent/          chord agent's local service (127.0.0.1:4318)
