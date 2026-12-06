@@ -1,4 +1,4 @@
-# songs-teacher: database, accounts API, web frontend, and (optionally) the chord agent.
+# songs-teacher: database, accounts API, web frontend and the chord agent.
 # Each service's Dockerfile lives in its own folder (apps/web, services/accounts,
 # services/chord-agent); every build context is the repo root, where the one lockfile lives.
 #
@@ -9,10 +9,11 @@
 #   MYSQL_USER            default songs_teacher
 #   ADMIN_USERNAME        the one admin account
 #   WEB_PORT              default 8080, published on 127.0.0.1 only
-#   OPENROUTER_API_KEY, ULTIMATE_GUITAR_USERNAME, ULTIMATE_GUITAR_PASSWORD   chord agent only
+#   OPENROUTER_API_KEY, ULTIMATE_GUITAR_USERNAME, ULTIMATE_GUITAR_PASSWORD   chord agent only;
+#                         without them the agent still starts and its screen says what's missing
 #
-# Start:          docker compose up -d --build
-# With agent:     docker compose --profile agent up -d --build
+# Start:          docker compose up -d --build        (every service, the chord agent included)
+# Without agent:  docker compose up -d --build db migrate api web
 # Create admin:   docker compose run --rm api node services/accounts/dist/make-admin.mjs
 #
 # The API and the agent listen on 127.0.0.1 only, so `web` and `agent` join the api
@@ -77,7 +78,6 @@ services:
       api: { condition: service_healthy }
 
   agent:
-    profiles: ["agent"]
     build: { context: ., dockerfile: services/chord-agent/Dockerfile }
     restart: unless-stopped
     network_mode: "service:api"
@@ -89,8 +89,9 @@ services:
       ULTIMATE_GUITAR_PASSWORD: ${ULTIMATE_GUITAR_PASSWORD:-}
     volumes:
       - agent-data:/app/.ug-agent
+    # It lives in the api container's network namespace, so it starts once that is up.
     depends_on:
-      - api
+      api: { condition: service_healthy }
 
 volumes:
   db-data:
